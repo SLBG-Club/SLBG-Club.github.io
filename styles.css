@@ -357,57 +357,53 @@ button:focus-visible {
 }
 
 /* ===== Hero ===== */
-/* Photo fills the right side and fades into the background
-   behind the copy */
+/* Copy on the left, the 3D mascot on the right (hero/) */
 .hero {
   position: relative;
   isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: min(44rem, calc(100vh - var(--nav-h)));
+  min-height: min(44rem, calc(100svh - var(--nav-h)));
   overflow: hidden;
   background: var(--bg);
 }
 
-/* Taller than the hero and anchored to the bottom, so the ceiling
-   and stage at the top of the photo are cropped off */
-.hero-bg {
+.hero-3d {
   position: absolute;
-  right: -8%;
-  bottom: 0;
-  z-index: -1;
-  width: 64%;
-  height: 125%;
-  object-fit: cover;
-  object-position: 30% 100%;
-  filter: saturate(1.15);
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent,
-    rgba(0, 0, 0, 0.15) 20%,
-    rgba(0, 0, 0, 0.55) 40%,
-    #000 65%
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    rgba(0, 0, 0, 0.15) 20%,
-    rgba(0, 0, 0, 0.55) 40%,
-    #000 65%
-  );
-}
-
-/* Fade the bottom of the photo into the next section */
-.hero::after {
-  content: "";
-  position: absolute;
+  top: 0;
   right: 0;
   bottom: 0;
-  left: 0;
-  z-index: -1;
-  height: 40%;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--bg));
+  z-index: 0;
+  width: 58%;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.hero-3d.is-ready {
+  opacity: 1;
+}
+
+.hero-3d canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The copy sits above the 3D scene, but its empty full-width box lets
+   clicks through so the whole model stays clickable */
+.hero .section-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
   pointer-events: none;
 }
 
-/* Keep the copy clear of the photo as the screen narrows */
+.hero-copy {
+  pointer-events: auto;
+}
+
+/* Keep the copy clear of the 3D scene as the screen narrows */
 .hero-copy {
   max-width: min(32rem, 44vw);
 }
@@ -687,6 +683,21 @@ button:focus-visible {
   margin-bottom: 0.1rem;
 }
 
+/* Outbound arrow: these links open another site in a new tab */
+.link-card-arrow {
+  flex: none;
+  margin-left: auto;
+  width: 1.35rem;
+  height: 1.35rem;
+  color: var(--text-soft);
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.link-card:hover .link-card-arrow {
+  color: var(--heading);
+  transform: translate(2px, -2px);
+}
+
 /* ===== FAQ ===== */
 .faq-list {
   max-width: 800px;
@@ -854,41 +865,27 @@ button:focus-visible {
 
 /* ===== Responsive ===== */
 @media (max-width: 860px) {
-  /* Hero fills the screen below the nav. The photo sits on top,
-     grows to take up any spare height and fades down into the copy */
+  /* Hero fills the screen below the nav. The 3D scene takes the top and
+     grow into any spare height, with the copy below */
   .hero {
-    display: flex;
     flex-direction: column;
+    align-items: stretch;
     min-height: calc(100vh - var(--nav-h));
     min-height: calc(100svh - var(--nav-h));
     padding-top: 0;
     padding-bottom: 2.5rem;
   }
 
-  .hero .section-inner {
-    width: 100%;
-  }
-
-  .hero-bg {
-    position: relative;
-    right: auto;
-    display: block;
-    flex: 1 1 0;
-    width: calc(100% + 2 * var(--gutter));
-    height: auto;
-    min-height: 200px;
-    object-position: 40% 70%;
-    margin: 0 calc(-1 * var(--gutter)) -3rem;
-    -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
-    mask-image: linear-gradient(to bottom, #000 55%, transparent);
-  }
-
   .hero-copy {
     max-width: none;
   }
 
-  .hero::after {
-    display: none;
+  .hero-3d {
+    position: relative;
+    flex: 1 1 0;
+    width: auto;
+    min-height: 260px;
+    margin: 0 calc(-1 * var(--gutter)) 0.5rem;
   }
 
   .split {

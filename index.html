@@ -49,7 +49,7 @@
     <link rel="canonical" href="https://www.slbg.club/" />
 
     <link rel="icon" type="image/png" href="./fav.png?v=5" />
-    <link rel="stylesheet" href="styles.css?v=57.0" />
+    <link rel="stylesheet" href="styles.css?v=63.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -141,14 +141,7 @@
 
       <!-- ===== Hero ===== -->
       <section class="hero" aria-labelledby="hero-heading">
-        <img
-          class="hero-bg"
-          src="img/slide_1.jpeg"
-          alt="Members smiling around tables of board games at a South Leeds Board Gamers game night"
-          width="1280"
-          height="960"
-          fetchpriority="high"
-        />
+        <div class="hero-3d"></div>
         <div class="section-inner">
           <div class="hero-copy">
             <h1 id="hero-heading">
@@ -199,8 +192,10 @@
           </div>
           <div class="split-media">
             <img
-              src="img/brass.jpg"
-              alt="An industrial economic board game in full swing at SLBG"
+              src="img/slide_1.jpeg"
+              alt="Members smiling around tables of board games at a South Leeds Board Gamers game night"
+              width="1280"
+              height="960"
               loading="lazy"
             />
           </div>
@@ -342,8 +337,9 @@
               >
                 <img src="./img/facebook.png" alt="" aria-hidden="true" />
                 <span
-                  ><strong>Facebook Group</strong>See all our news and updates</span
+                  ><strong>Facebook Group</strong>See all our news and updates<span class="visually-hidden"> (opens in a new tab)</span></span
                 >
+                <i data-lucide="arrow-up-right" class="icon link-card-arrow" aria-hidden="true"></i>
               </a>
               <a
                 class="link-card"
@@ -353,8 +349,9 @@
               >
                 <img src="./img/bgg.jpg" alt="" aria-hidden="true" />
                 <span
-                  ><strong>BoardGameGeek Guild</strong>See our members' collections</span
+                  ><strong>BoardGameGeek Guild</strong>See our members' collections<span class="visually-hidden"> (opens in a new tab)</span></span
                 >
+                <i data-lucide="arrow-up-right" class="icon link-card-arrow" aria-hidden="true"></i>
               </a>
               <a
                 class="link-card"
@@ -364,8 +361,9 @@
               >
                 <img src="./img/discord.png" alt="" aria-hidden="true" />
                 <span
-                  ><strong>Discord</strong>Chat with members any time</span
+                  ><strong>Discord</strong>Chat with members any time<span class="visually-hidden"> (opens in a new tab)</span></span
                 >
+                <i data-lucide="arrow-up-right" class="icon link-card-arrow" aria-hidden="true"></i>
               </a>
             </div>
           </div>
@@ -718,6 +716,17 @@
         );
       });
     </script>
+
+    <!-- Hero mascot (three.js) -->
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+        }
+      }
+    </script>
+    <script type="module" src="hero/index.js?v=7"></script>
 
     <!-- Structured Data for Local Organization -->
     <script type="application/ld+json">
