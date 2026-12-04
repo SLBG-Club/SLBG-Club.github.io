@@ -224,7 +224,8 @@ export async function start(container) {
   stage.onResize(placeCamera);
 
   // ---------- Eyes follow the cursor ----------
-  // Until the cursor moves, look left at the headline
+  // Only a mouse moves the eyes; on touch screens they stay looking left at
+  // the headline
   const cursor = { x: null, y: null };
   const look = new THREE.Vector2(-1, 0.25);
   const gaze = look.clone();
@@ -302,6 +303,7 @@ export async function start(container) {
     pose(3);
     // Still let the eyes follow the cursor, which is not big motion
     window.addEventListener("pointermove", (event) => {
+      if (event.pointerType !== "mouse") return;
       cursor.x = event.clientX;
       cursor.y = event.clientY;
       aimEyes(true);
@@ -340,6 +342,7 @@ export async function start(container) {
     }
   });
   window.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse") return;
     cursor.x = event.clientX;
     cursor.y = event.clientY;
   });
