@@ -1,306 +1,345 @@
-// Version 2: the club mascot, the smiling die with gloved hands. It drops in,
-// turned towards the headline, and waves, its other arm relaxed at its side.
-// Its eyes follow the cursor and it blinks now and then.
+// The club mascot: a white die with a face, dark arms and white gloves. It
+// drops in, turned towards the headline, and keeps waving with both hands,
+// rocking from side to side and chatting away. Its eyes follow the cursor, it
+// blinks now and then, and clicking it makes it hop and pull a cute face.
+// The model is mascot.glb, exported from Blender; all the movement is here.
 import * as THREE from "three";
-import {
-  COLORS,
-  FACE,
-  TILE,
-  addOutline,
-  atlasTexture,
-  createStage,
-  edgeFor,
-  frameCamera,
-  reduceMotion,
-  roundedBox,
-  toonMaterial,
-} from "./common.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { createStage, frameCamera, reduceMotion } from "./common.js?v=9";
+import { loadPieces } from "./pieces.js?v=9";
 
-const BODY_RADIUS = 0.16;
-const BODY = 0.8; // body scale, so the arms read as chunky next to it
-const ARM = 0.1; // arm thickness
-const HAND = 1.25; // glove scale
-const LINE = 0.028; // outline thickness for arms and gloves
-const YAW = THREE.MathUtils.degToRad(-26); // turned left, towards the headline
+const MODEL = new URL("./mascot.glb?v=1", import.meta.url).href;
+const rad = THREE.MathUtils.degToRad;
+const YAW = rad(-24); // turned left, towards the headline
+const EDGE = 0.25; // the die's edge rounding; its half width is 1
+const FACE = new THREE.Vector3(0, 0.1, 1);
 
-// ---------- Body texture ----------
-function dot(ctx, x, y, rx, ry = rx) {
-  ctx.beginPath();
-  ctx.ellipse(TILE * x, TILE * y, TILE * rx, TILE * ry, 0, 0, Math.PI * 2);
-  ctx.fill();
+// Eyelid angles, open and shut
+const LIDS = { LidUpper: [rad(-60), rad(30)], LidLower: [rad(72), rad(33)] };
+
+// How an elbow bend is shared along the arm's bones, so it curves like a hose
+const BEND = [0, 0.17, 0.22, 0.23, 0.21, 0.17];
+
+const DROP = 0.55; // seconds to fall in
+const CUTE = 2.4; // seconds the cute face lasts
+const WAVES_PER_SECOND = 1.4;
+
+// What the mouth does, on a loop: time in seconds, then how much of each
+// shape in the model to use (Wide, Round, Smile). All zero is a plain open
+// smile. It says "hello!", laughs along, and closes to a smile for a moment.
+const CHAT = [
+  [0, 0, 0, 1],
+  [0.2, 0.7, 0, 0],
+  [0.42, 0, 0, 0.35],
+  [0.68, 0, 1, 0],
+  [1.1, 1, 0, 0],
+  [1.45, 0.1, 0, 0],
+  [1.8, 1, 0, 0],
+  [2.15, 0.1, 0, 0],
+  [2.5, 0.9, 0, 0],
+  [3, 0, 0, 0.5],
+  [3.4, 0, 0, 1],
+  [4.2, 0, 0, 1],
+  [4.5, 0.6, 0, 0],
+  [4.8, 0, 0.7, 0],
+  [5.15, 0.9, 0, 0],
+  [5.7, 0.2, 0, 0],
+  [6.2, 0, 0, 1],
+];
+function chat(t) {
+  const time = t % CHAT.at(-1)[0];
+  const i = CHAT.findIndex((key) => key[0] > time);
+  const [a, b] = [CHAT[i - 1], CHAT[i]];
+  const k = THREE.MathUtils.smoothstep(time, a[0], b[0]);
+  return [1, 2, 3].map((n) => a[n] + (b[n] - a[n]) * k);
 }
 
-// The mouth is painted on; the eyes are separate shapes so they can move
-function drawMouth(ctx) {
-  const mouth = new Path2D();
-  mouth.moveTo(TILE * 0.27, TILE * 0.57);
-  mouth.quadraticCurveTo(TILE * 0.5, TILE * 0.64, TILE * 0.76, TILE * 0.53);
-  mouth.bezierCurveTo(TILE * 0.72, TILE * 0.78, TILE * 0.36, TILE * 0.82, TILE * 0.27, TILE * 0.57);
-  ctx.fillStyle = COLORS.ink;
-  ctx.fill(mouth);
-  ctx.save();
-  ctx.clip(mouth);
-  ctx.fillStyle = COLORS.pink;
-  dot(ctx, 0.52, 0.79, 0.11, 0.07);
-  ctx.restore();
-
-  // Little lines at the corners of the smile
-  ctx.strokeStyle = COLORS.ink;
-  ctx.lineWidth = TILE * 0.014;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(TILE * 0.23, TILE * 0.555);
-  ctx.lineTo(TILE * 0.3, TILE * 0.575);
-  ctx.moveTo(TILE * 0.73, TILE * 0.54);
-  ctx.lineTo(TILE * 0.8, TILE * 0.51);
-  ctx.stroke();
+// ---------- Rig ----------
+// Bones are turned about the die's own axes, so left and right mirror cleanly:
+// x points to its left, y up, z out of its face
+const euler = new THREE.Euler();
+const turned = new THREE.Quaternion();
+function rigBone(bone, root) {
+  const local = bone.quaternion.clone();
+  const rest = new THREE.Quaternion();
+  for (let node = bone; node !== root; node = node.parent) rest.premultiply(node.quaternion);
+  const inverse = rest.clone().invert();
+  return (x, y, z) => {
+    turned.setFromEuler(euler.set(x, y, z)).premultiply(inverse).multiply(rest);
+    bone.quaternion.copy(local).multiply(turned);
+  };
 }
 
-function drawBodyTile(ctx, face) {
-  ctx.fillStyle = COLORS.white;
-  ctx.fillRect(0, 0, TILE, TILE);
-  ctx.fillStyle = COLORS.ink;
-  const pip = (x, y) => dot(ctx, x, y, 0.058, 0.075);
-  if (face === FACE.front) drawMouth(ctx);
-  // Two rows of three on the side that shows, as in the logo
-  if (face === FACE.right) for (const y of [0.3, 0.7]) for (const x of [0.28, 0.5, 0.72]) pip(x, y);
-  // Two on top, side by side as seen from the front
-  if (face === FACE.top) for (const y of [0.32, 0.68]) dot(ctx, 0.5, y, 0.07, 0.058);
-  // Hidden faces follow a real die: opposite faces add up to 7, with the
-  // face standing in for the 3, so the back is a 4
-  if (face === FACE.left) dot(ctx, 0.5, 0.5, 0.09, 0.11); // 1, opposite the 6
-  if (face === FACE.back) for (const [x, y] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]]) pip(x, y);
-  if (face === FACE.bottom) for (const [x, y] of [[0.3, 0.3], [0.7, 0.3], [0.5, 0.5], [0.3, 0.7], [0.7, 0.7]]) pip(x, y); // 5, opposite the 2
+function makeArm(dice, side, name) {
+  const get = (bone) => rigBone(dice.getObjectByName(`${bone}_${name}`), dice);
+  const chain = BEND.map((_, i) => get(`arm${i + 1}`));
+  const hand = get("hand");
+  const fingers = [1, 2, 3].map((i) => get(`finger${i}`));
+  const thumb = get("thumb");
+
+  // Angles are in degrees; each part follows a little behind the one before
+  return (phase) => {
+    const swing = (lag) => Math.sin(phase - lag);
+    const lift = rad(14 + 5 * swing(0));
+    const bend = rad(36 + 19 * swing(0.35));
+    chain.forEach((turn, i) => turn(0, i ? 0 : rad(-10 * side), side * (i ? bend * BEND[i] : lift)));
+    hand(0, 0, side * rad(2 + 14 * swing(0.9)));
+    fingers.forEach((turn, i) => turn(0, -side * rad(8 + 5 * swing(1.8 + 0.2 * i)), side * rad(6 * swing(1.4))));
+    thumb(0, 0, -side * rad(6 * swing(1.2)));
+  };
 }
 
-// ---------- Eyes ----------
-// Tall ink ovals with a small highlight, sitting just in front of the face.
-// Positions are in the box's own units (the front face is at z = 1).
-const EYES = [-0.26, 0.3];
-const EYE_Y = 0.28;
-function makeEye() {
-  const eye = new THREE.Group();
-  const flat = (color, offset) =>
-    new THREE.MeshBasicMaterial({ color, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset });
-  const oval = new THREE.Mesh(new THREE.CircleGeometry(1, 40), flat(COLORS.ink, -1));
-  oval.scale.set(0.1, 0.19, 1);
-  const shine = new THREE.Mesh(new THREE.CircleGeometry(1, 24), flat(COLORS.white, -2));
-  shine.scale.set(0.038, 0.048, 1);
-  shine.position.set(0.035, 0.085, 0.001);
-  eye.add(oval, shine);
-  return eye;
-}
-
-// ---------- Gloves and arms ----------
-// Smooth shading (no toon bands) and one clean outline around each limb:
-// the outlines are drawn first without writing depth, then the white parts
-// cover them, so only the outer silhouette is left and no slivers show where
-// fingers, palm and cuff overlap.
-const white = new THREE.MeshLambertMaterial({ color: COLORS.white });
-const limbOutline = new THREE.MeshBasicMaterial({ color: COLORS.ink, side: THREE.BackSide, depthWrite: false });
-
-function part(geometry, position = [0, 0, 0], rotation = [0, 0, 0], scale = [1, 1, 1]) {
-  const mesh = new THREE.Mesh(geometry, white);
-  mesh.position.set(...position);
-  mesh.rotation.set(...rotation);
-  mesh.scale.set(...scale);
-  mesh.castShadow = true;
-  mesh.renderOrder = 2;
-  const outline = addOutline(mesh, LINE / Math.max(...scale));
-  outline.material = limbOutline;
-  outline.renderOrder = 1;
-  return mesh;
-}
-
-const finger = (length) => new THREE.CapsuleGeometry(0.068, length, 6, 14);
-const cuff = new THREE.LatheGeometry(
-  [
-    [0, -0.07],
-    [0.08, -0.07],
-    [0.115, -0.06],
-    [0.125, -0.03],
-    [0.14, 0.05],
-    [0.15, 0.1],
-    [0.1, 0.11],
-    [0, 0.11],
-  ].map(([r, y]) => new THREE.Vector2(r, y)),
-  28,
-);
-
-// Cartoon glove with the wrist at the origin, fingers along +y, palm to +z.
-// "open" spreads the fingers for waving; "fist" curls them.
-function glove(shape) {
-  const hand = new THREE.Group();
-  hand.scale.setScalar(HAND);
-  // Flared cuff, lathed from one closed profile so its vertices are shared
-  // and the outline has no cracks at the rims (a cylinder's split rim
-  // normals leave a gap the page shows through)
-  hand.add(part(cuff));
-  hand.add(part(new THREE.TorusGeometry(0.15, 0.045, 12, 28), [0, 0.1, 0], [Math.PI / 2, 0, 0]));
-  hand.add(part(new THREE.SphereGeometry(0.2, 28, 18), [0, 0.3, 0], [0, 0, 0], [1, 1.05, 0.62]));
-  if (shape === "open") {
-    for (const i of [-1, 0, 1]) {
-      hand.add(part(finger(0.17), [i * 0.13, 0.52 - Math.abs(i) * 0.03, 0], [0, 0, -i * 0.3]));
-    }
-  } else {
-    for (const x of [0.12, 0, -0.12]) hand.add(part(finger(0.1), [x, 0.42, 0.1], [1.35, 0, 0]));
-  }
-  hand.add(part(finger(0.12), [0.2, 0.3, 0.08], [0.3, 0, -1.05]));
-  return hand;
-}
-
-// Rubber-hose arm: one smooth bend from the shoulder (inside the body) to the
-// wrist (inside the glove's cuff). Both ends are capped so the outline never
-// shows a gap. The group pivots at the shoulder, so rotating it swings the
-// whole arm. `palm` is the direction the palm should face, in body space.
-const v3 = (p) => new THREE.Vector3(...p);
-function arm(shoulder, bend, wrist, palm) {
+// Puts a node inside a group so it can turn about its parent's centre,
+// whatever offset the exporter gave the node itself
+function pivot(node) {
   const group = new THREE.Group();
-  group.position.copy(v3(shoulder));
-  const curve = new THREE.QuadraticBezierCurve3(
-    new THREE.Vector3(),
-    v3(bend).sub(group.position),
-    v3(wrist).sub(group.position),
-  );
-  group.add(part(new THREE.TubeGeometry(curve, 48, ARM, 16, false)));
-  const cap = new THREE.SphereGeometry(ARM, 16, 12);
-  group.add(part(cap, curve.getPoint(0).toArray()), part(cap, curve.getPoint(1).toArray()));
+  node.parent.add(group);
+  group.add(node);
+  return group;
+}
 
-  // Fingers along the end of the arm, palm facing `palm`
-  const y = curve.getTangent(1);
-  const z = v3(palm).addScaledVector(y, -v3(palm).dot(y)).normalize();
-  const x = new THREE.Vector3().crossVectors(y, z);
-  const hand = new THREE.Group();
-  hand.position.copy(curve.getPoint(1));
-  hand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
-  group.add(hand);
-  return { group, hand };
+// ---------- Cute face ----------
+// Happy arched eyes and rosy cheeks, laid over the face while it lasts
+function makeCuteFace(dice) {
+  const ink = new THREE.MeshStandardMaterial({ color: "#1f1f1d", roughness: 0.35 });
+  const points = Array.from({ length: 25 }, (_, i) => {
+    const a = (Math.PI * i) / 24;
+    return new THREE.Vector3(0.15 * Math.cos(a), 0.16 * Math.sin(a) - 0.07, 0);
+  });
+  const line = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 40, 0.036, 12);
+  const end = new THREE.SphereGeometry(0.036, 16, 12);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const glow = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  glow.addColorStop(0, "rgba(255, 120, 130, 0.85)");
+  glow.addColorStop(0.45, "rgba(255, 120, 130, 0.55)");
+  glow.addColorStop(1, "rgba(255, 120, 130, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 128, 128);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const rosy = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0, depthWrite: false });
+
+  const arches = [-1, 1].map((side) => {
+    const arch = new THREE.Group();
+    arch.add(new THREE.Mesh(line, ink));
+    for (const p of [points[0], points.at(-1)]) {
+      const cap = new THREE.Mesh(end, ink);
+      cap.position.copy(p);
+      arch.add(cap);
+    }
+    arch.position.set(side * 0.36, 0.2, 1.012);
+    arch.visible = false;
+    const cheek = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.25), rosy);
+    cheek.position.set(side * 0.56, -0.1, 1.004);
+    dice.add(arch, cheek);
+    return arch;
+  });
+  const eyes = ["L", "R"].map((n) => dice.getObjectByName(`Eye_${n}`));
+
+  // The real eyes squeeze shut over the first half, then the arches pop in
+  return (amount) => {
+    const pop = THREE.MathUtils.clamp((amount - 0.5) * 2, 0, 1);
+    rosy.opacity = amount;
+    for (const eye of eyes) eye.visible = pop === 0;
+    for (const arch of arches) {
+      arch.visible = pop > 0;
+      arch.scale.setScalar(0.6 + pop * 0.4 + 0.25 * Math.sin(pop * Math.PI));
+    }
+    return Math.min(1, amount * 2); // how far shut the eyelids are
+  };
 }
 
 // ---------- Scene ----------
 export async function start(container) {
+  // The game pieces are a bonus: without them the mascot still appears
+  const [{ scene: model }, pieces] = await Promise.all([
+    new GLTFLoader().loadAsync(MODEL),
+    loadPieces().catch(() => null),
+  ]);
   const stage = createStage(container, { fov: 24 });
   const { scene, camera } = stage;
 
-  const box = new THREE.Mesh(
-    roundedBox(BODY_RADIUS),
-    toonMaterial({ map: atlasTexture(drawBodyTile), edge: edgeFor(BODY_RADIUS, 0.05) }),
-  );
-  box.castShadow = true;
-  addOutline(box, 0.05);
-  box.scale.setScalar(BODY);
-  box.position.y = BODY;
-
-  const eyes = EYES.map((x) => {
-    const eye = makeEye();
-    eye.position.set(x, EYE_Y, 1.002);
-    box.add(eye);
-    return eye;
+  model.traverse((node) => {
+    if (!node.isMesh) return;
+    node.castShadow = node.receiveShadow = true;
+    if (node.material.name === "Eye shine") {
+      node.material = new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false });
+      node.castShadow = node.receiveShadow = false;
+    }
+    // Eyes sit too close to their lids for shadows to stay clean
+    if (/^(EyeBall|Lid)/.test(node.name)) node.castShadow = node.receiveShadow = false;
+    if (node.isSkinnedMesh) {
+      // The arms move a long way from their rest pose, so give them generous
+      // bounds for clicks and never cull them
+      node.frustumCulled = false;
+      node.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4);
+    }
   });
 
-  // Waving arm: out from the left side, curving up to a raised hand with the
-  // palm to the front. On this (its right) hand the thumb points inwards.
-  const waving = arm([-0.55, BODY + 0.05, 0.4], [-1.45, BODY + 0.08, 0.55], [-1.35, BODY + 0.78, 0.6], [0, 0, 1]);
-  waving.hand.add(glove("open"));
+  const dice = model.getObjectByName("Dice"); // its origin is the die's centre
+  const arms = [makeArm(dice, 1, "L"), makeArm(dice, -1, "R")];
+  const eyes = ["L", "R"].map((n) => ({
+    ball: pivot(dice.getObjectByName(`EyeBall_${n}`)),
+    lids: Object.entries(LIDS).map(([lid, angles]) => [pivot(dice.getObjectByName(`${lid}_${n}`)), angles]),
+  }));
 
-  // Relaxed arm on the side that shows: out and down to a fist, palm towards
-  // the body. Mirrored so the thumb (on its left hand) points forwards.
-  const relaxed = arm([0.55, BODY + 0.2, 0.15], [1.5, BODY + 0.12, 0.2], [1.38, BODY - 0.28, 0.25], [-1, 0, 0]);
-  const fist = glove("fist");
-  fist.scale.x = -HAND;
-  relaxed.hand.add(fist);
+  const cuteFace = makeCuteFace(dice);
+  const tongue = pivot(dice.getObjectByName("Tongue"));
+  const lips = [];
+  dice.getObjectByName("Mouth").traverse((node) => node.morphTargetInfluences && lips.push(node));
+  const mouth = [0, 0, 0];
+  function setMouth([wide, round, smile], ease = 1) {
+    [wide, round, smile].forEach((value, i) => (mouth[i] += (value - mouth[i]) * ease));
+    for (const { morphTargetInfluences, morphTargetDictionary } of lips) {
+      ["Wide", "Round", "Smile"].forEach((name, i) => (morphTargetInfluences[morphTargetDictionary[name]] = mouth[i]));
+    }
+    tongue.position.set(0, -0.065 * mouth[0] + 0.02 * mouth[1], -0.05 * mouth[1] - 0.15 * mouth[2]);
+  }
 
-  // body pivots at its base so squash and stretch keeps it on the floor
+  // body scales from the floor, so squash and stretch keeps it grounded
   const body = new THREE.Group();
-  body.add(box, waving.group, relaxed.group);
+  body.add(model);
   const mascot = new THREE.Group();
   mascot.add(body);
   mascot.rotation.y = YAW;
   scene.add(mascot);
+  if (pieces) scene.add(pieces.group);
 
-  const target = new THREE.Vector3(-0.1, 1.05, 0);
-  const placeCamera = () =>
-    frameCamera(camera, target, { width: 4.6, height: 4.3, elevation: THREE.MathUtils.degToRad(26) });
+  const target = new THREE.Vector3(0, 0.95, 0);
+  const placeCamera = () => frameCamera(camera, target, { width: 5.2, height: 3.4, elevation: rad(16) });
   stage.onResize(placeCamera);
 
   // ---------- Eyes follow the cursor ----------
   // Only a mouse moves the eyes; on touch screens they stay looking left at
   // the headline
   const cursor = { x: null, y: null };
-  const look = new THREE.Vector2(-1, 0.25);
+  const AHEAD = new THREE.Vector2(-0.35, 0.1);
+  const look = AHEAD.clone();
   const gaze = look.clone();
-  const eyeWorld = new THREE.Vector3();
+  const faceOnScreen = new THREE.Vector3();
   function aimEyes(snap = false) {
     if (cursor.x !== null) {
       // Where the face is on screen, in page pixels
       const r = container.getBoundingClientRect();
-      box.localToWorld(eyeWorld.set(0.02, EYE_Y, 1)).project(camera);
-      const fx = r.left + ((eyeWorld.x + 1) / 2) * r.width;
-      const fy = r.top + ((1 - eyeWorld.y) / 2) * r.height;
+      dice.localToWorld(faceOnScreen.copy(FACE)).project(camera);
+      const fx = r.left + ((faceOnScreen.x + 1) / 2) * r.width;
+      const fy = r.top + ((1 - faceOnScreen.y) / 2) * r.height;
       const dx = cursor.x - fx;
       const dy = fy - cursor.y;
       const d = Math.hypot(dx, dy) || 1;
-      const reach = Math.min(1, d / 220);
+      const reach = Math.min(1, d / 260);
       look.set((dx / d) * reach, (dy / d) * reach);
     }
     if (snap) gaze.copy(look);
     else gaze.lerp(look, 0.18);
-    eyes.forEach((eye, i) => eye.position.set(EYES[i] + gaze.x * 0.11, EYE_Y + gaze.y * 0.08, 1.002));
+    for (const { ball } of eyes) ball.rotation.set(-gaze.y * 0.3, gaze.x * 0.42, 0);
   }
 
-  let clock = 0;
-  let waveStart = 1.0; // seconds after the entrance
+  function setBlink(shut) {
+    for (const { lids } of eyes) {
+      for (const [lid, [open, closed]] of lids) lid.rotation.x = open + (closed - open) * shut;
+    }
+  }
+
+  // Tilts the die onto a bottom edge, rolling over the rounding, so it always
+  // touches the floor
+  function rock(angle) {
+    const flat = 1 - EDGE;
+    const side = angle >= 0 ? 1 : -1;
+    dice.rotation.z = -angle;
+    dice.position.x = side * flat * (1 - Math.cos(angle)) + flat * Math.sin(angle) + EDGE * angle;
+    dice.position.y = EDGE + flat * (Math.abs(Math.sin(angle)) + Math.cos(angle));
+  }
+
+  let last = 0;
+  let phase = 0; // of the wave
+  let cute = 0; // eases to 1 while pulling the face
+  let cuteUntil = -10;
   let nextBlink = 2.5;
   let hopStart = -10;
 
   function pose(t) {
     // Entrance: drop in from above, land with a squash, settle
-    const drop = 0.55;
     let y = 0;
     let squash = 0;
-    if (t < drop) {
-      const u = t / drop;
+    if (t < DROP) {
+      const u = t / DROP;
       y = 6 * (1 - u * u);
-      squash = -0.08 * u; // stretch while falling
+      squash = -0.06 * u; // stretch while falling
     } else {
-      const s = t - drop;
-      squash = 0.2 * Math.exp(-7 * s) * Math.cos(16 * s);
-      y = Math.max(0, 0.35 * Math.sin(Math.min(s / 0.32, 1) * Math.PI)) * Math.exp(-2 * s);
+      const s = t - DROP;
+      squash = 0.13 * Math.exp(-7 * s) * Math.cos(16 * s);
+      y = Math.max(0, 0.3 * Math.sin(Math.min(s / 0.32, 1) * Math.PI)) * Math.exp(-2 * s);
     }
     // Hop when clicked
     const h = t - hopStart;
     if (h > 0 && h < 0.5) {
-      y += 0.4 * Math.sin((h / 0.5) * Math.PI);
-      squash = -0.06 * Math.sin((h / 0.5) * Math.PI);
+      y += 0.45 * Math.sin((h / 0.5) * Math.PI);
+      squash = -0.05 * Math.sin((h / 0.5) * Math.PI);
     } else if (h >= 0.5 && h < 1.4) {
-      squash = 0.12 * Math.exp(-7 * (h - 0.5)) * Math.cos(16 * (h - 0.5));
+      squash = 0.09 * Math.exp(-7 * (h - 0.5)) * Math.cos(16 * (h - 0.5));
     }
     body.position.y = y;
-    const breathe = t > drop ? 0.012 * Math.sin(t * 2.4) : 0;
-    body.scale.set(1 + squash * 0.6, 1 - squash + breathe, 1 + squash * 0.6);
+    body.scale.set(1 + squash * 0.5, 1 - squash, 1 + squash * 0.5);
 
-    // Wave for two seconds, then rest for a few
-    const w = t - waveStart;
-    const envelope = w > 0 && w < 2.2 ? Math.sin((w / 2.2) * Math.PI) : 0;
-    const phase = w * Math.PI * 2 * 2.1;
-    // The whole arm swings from the shoulder, outwards from upright and back,
-    // so the hand never crosses over the body. The hand stays fixed to it.
-    waving.group.rotation.z = envelope * (0.15 + 0.15 * Math.sin(phase));
-    if (w > 5.6) waveStart = t + 0.2;
-    body.rotation.z = -0.025 * envelope * Math.sin(phase); // lean into the wave
-    relaxed.group.rotation.z = 0.03 * Math.sin(t * 2.4 + 1);
+    const dt = Math.min(0.1, Math.max(0, t - last));
+    last = t;
+    cute += ((t < cuteUntil ? 1 : 0) - cute) * (1 - Math.exp(-16 * dt));
+    if (cute < 0.002) cute = 0;
+    if (cute > 0.998) cute = 1;
+
+    // Wave all the time, faster when it is excited
+    phase += dt * Math.PI * 2 * WAVES_PER_SECOND * (1 + 0.7 * cute);
+    arms[0](phase);
+    arms[1](phase - 0.5); // slightly late, so it is not a perfect mirror
+    const settled = THREE.MathUtils.smoothstep(t, DROP, DROP + 0.8);
+    const giggle = Math.sin(t * 26);
+    rock(rad(4.5 * Math.sin(phase / 2) * (1 - cute) + (6 + 1.1 * giggle) * cute) * settled);
+
+    if (t < DROP) setMouth([0, 1, 0]);
+    else setMouth(cute > 0.3 ? [0.55 + 0.3 * giggle, 0, 0] : chat(t - DROP), 1 - Math.exp(-22 * dt));
 
     // Blink every few seconds
-    const b = t - nextBlink;
-    const blink = b > 0 && b < 0.14 ? 0.1 : 1;
-    eyes.forEach((eye) => (eye.scale.y = blink));
-    if (b > 0.14) nextBlink = t + 2.5 + Math.random() * 3;
+    const b = (t - nextBlink) / 0.2;
+    const blink = b > 0 && b < 1 ? Math.min(1, 1.5 * Math.sin(b * Math.PI)) : 0;
+    if (b >= 1) nextBlink = t + 2.5 + Math.random() * 3;
+    setBlink(Math.max(blink, cuteFace(cute)));
 
+    pieces?.update(t - DROP, t - hopStart - 0.5);
     aimEyes();
+  }
+
+  // Hit-test the model itself, so the whole mascot (arms and gloves too)
+  // is clickable and the space around it is not
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  function overMascot(event) {
+    const r = container.getBoundingClientRect();
+    ndc.set(((event.clientX - r.left) / r.width) * 2 - 1, -((event.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    return raycaster.intersectObject(mascot, true).length > 0;
   }
 
   if (reduceMotion.matches) {
     pose(3);
+    rock(0);
+    setMouth([0.4, 0, 0]);
+    setBlink(0);
+    // A click still gets the cute face, just without the hop
+    let timer;
+    container.addEventListener("click", (event) => {
+      if (!overMascot(event)) return;
+      setBlink(cuteFace(1));
+      stage.render();
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        setBlink(cuteFace(0));
+        stage.render();
+      }, CUTE * 1000);
+    });
     // Still let the eyes follow the cursor, which is not big motion
     window.addEventListener("pointermove", (event) => {
       if (event.pointerType !== "mouse") return;
@@ -314,31 +353,21 @@ export async function start(container) {
   }
 
   stage.setUpdate((time) => {
-    pose(time - clock);
+    pose(time);
     return true;
   });
 
-  // Hit-test the model itself, so the whole mascot (arms and gloves too)
-  // is clickable and the space around it is not
-  const raycaster = new THREE.Raycaster();
-  const ndc = new THREE.Vector2();
-  function overMascot(event) {
-    const r = container.getBoundingClientRect();
-    ndc.set(((event.clientX - r.left) / r.width) * 2 - 1, -((event.clientY - r.top) / r.height) * 2 + 1);
-    raycaster.setFromCamera(ndc, camera);
-    return raycaster.intersectObject(mascot, true).length > 0;
-  }
   container.style.cursor = "default";
   container.addEventListener("pointermove", (event) => {
     container.style.cursor = overMascot(event) ? "pointer" : "default";
   });
   container.addEventListener("click", (event) => {
     if (!overMascot(event)) return;
-    // Hop and wave again
-    const t = stage.now() - clock;
-    if (t > 1.5 && t - hopStart > 1.4) {
+    // Hop and pull the cute face
+    const t = stage.now();
+    if (t > 1.2 && t - hopStart > 0.9) {
       hopStart = t;
-      waveStart = t + 0.35;
+      cuteUntil = t + CUTE;
     }
   });
   window.addEventListener("pointermove", (event) => {
@@ -348,6 +377,6 @@ export async function start(container) {
   });
   document.documentElement.addEventListener("pointerleave", () => {
     cursor.x = cursor.y = null;
-    look.set(-1, 0.25);
+    look.copy(AHEAD);
   });
 }

@@ -1,9 +1,10 @@
-// Hero 3D scene: the club mascot (mascot.js). Loaded dynamically so that if
-// three.js can't be fetched, the empty space is removed and the hero still works.
+// The 3D parts of the page: the club mascot in the hero (mascot.js) and the
+// meeples on the pictures (meeples.js). Loaded dynamically so that if three.js
+// can't be fetched, the hero closes its empty space and the meeples stay still.
 const container = document.querySelector(".hero-3d");
 
 if (container) {
-  import("./mascot.js")
+  import("./mascot.js?v=9")
     .then((scene) => scene.start(container))
     .then(() => container.classList.add("is-ready"))
     .catch((error) => {
@@ -11,3 +12,7 @@ if (container) {
       container.remove();
     });
 }
+
+import("./meeples.js?v=9")
+  .then((meeples) => meeples.start())
+  .catch((error) => console.warn("The meeples will stay still:", error));
