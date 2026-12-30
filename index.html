@@ -175,6 +175,55 @@
                 <span id="next_date">Every Tuesday, 7pm</span>
               </p>
             </div>
+            <script>
+              // Countdown to the next game night (Tuesdays, 7pm to 11pm UK time).
+              // It runs here, not at the end of the page, so the boxes are there from
+              // the first paint and never push the page down
+              const updateCountdown = () => {
+                const countdown = document.getElementById("countdown");
+                const label = document.getElementById("next_label");
+                const date = document.getElementById("next_date");
+                // Current UK wall-clock time, whatever the visitor's own timezone
+                const now = new Date(
+                  new Date().toLocaleString("en-US", { timeZone: "Europe/London" }),
+                );
+                const start = new Date(now);
+                start.setDate(now.getDate() + ((9 - now.getDay()) % 7));
+                start.setHours(19, 0, 0, 0);
+                const end = new Date(start);
+                end.setHours(23);
+                if (now >= end) start.setDate(start.getDate() + 7);
+
+                if (now >= start) {
+                  countdown.hidden = true;
+                  label.textContent = "Game night is on right now";
+                  date.textContent = "Come and join us, we're here until 11pm";
+                  return;
+                }
+
+                const total = Math.floor((start - now) / 1000);
+                const pad = (n) => String(n).padStart(2, "0");
+                const units = {
+                  days: Math.floor(total / 86400),
+                  hours: pad(Math.floor((total % 86400) / 3600)),
+                  mins: pad(Math.floor((total % 3600) / 60)),
+                  secs: pad(total % 60),
+                };
+                for (const [unit, value] of Object.entries(units)) {
+                  countdown.querySelector(`[data-unit="${unit}"]`).textContent = value;
+                }
+                countdown.hidden = false;
+                label.textContent = "until the next game night";
+                date.textContent =
+                  start.toLocaleDateString("en-GB", {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                  }) + ", 7pm";
+              };
+              updateCountdown();
+              setInterval(updateCountdown, 1000);
+            </script>
           </div>
         </div>
       </section>
@@ -234,6 +283,8 @@
             <img
               src="img/edora.jpg"
               alt="A colourful strategy board game mid-play at SLBG"
+              width="2048"
+              height="1536"
               loading="lazy"
             />
           </div>
@@ -255,6 +306,8 @@
               <img
                 alt="Players enjoying board games at our weekly meetup"
                 src="./img/slide_2.jpeg"
+                width="1280"
+                height="960"
                 loading="lazy"
               />
             </button>
@@ -266,6 +319,8 @@
               <img
                 alt="A detailed Euro-style board game in progress"
                 src="./img/game.jpg"
+                width="2048"
+                height="1536"
                 loading="lazy"
               />
             </button>
@@ -277,6 +332,8 @@
               <img
                 alt="Players around a space-themed card game at SLBG"
                 src="./img/club.jpg"
+                width="2048"
+                height="1536"
                 loading="lazy"
               />
             </button>
@@ -288,6 +345,8 @@
               <img
                 alt="Red, yellow and brown wooden pieces on a landscape of hexagonal tiles"
                 src="./img/slide_3.jpeg"
+                width="1280"
+                height="960"
                 loading="lazy"
               />
             </button>
@@ -299,6 +358,8 @@
               <img
                 alt="Players around a space-themed board game"
                 src="./img/seti.jpg"
+                width="2048"
+                height="1536"
                 loading="lazy"
               />
             </button>
@@ -310,6 +371,8 @@
               <img
                 alt="Miniature cars racing across a desert road board"
                 src="./img/slide_4.jpeg"
+                width="1280"
+                height="960"
                 loading="lazy"
               />
             </button>
@@ -619,53 +682,7 @@
 
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
     <script>
-      // Countdown to the next game night (Tuesdays, 7pm to 11pm UK time)
-      let updateCountdown = () => {
-        const countdown = document.getElementById("countdown");
-        const label = document.getElementById("next_label");
-        const date = document.getElementById("next_date");
-        // Current UK wall-clock time, whatever the visitor's own timezone
-        const now = new Date(
-          new Date().toLocaleString("en-US", { timeZone: "Europe/London" }),
-        );
-        const start = new Date(now);
-        start.setDate(now.getDate() + ((9 - now.getDay()) % 7));
-        start.setHours(19, 0, 0, 0);
-        const end = new Date(start);
-        end.setHours(23);
-        if (now >= end) start.setDate(start.getDate() + 7);
-
-        if (now >= start) {
-          countdown.hidden = true;
-          label.textContent = "Game night is on right now";
-          date.textContent = "Come and join us, we're here until 11pm";
-          return;
-        }
-
-        const total = Math.floor((start - now) / 1000);
-        const pad = (n) => String(n).padStart(2, "0");
-        const units = {
-          days: Math.floor(total / 86400),
-          hours: pad(Math.floor((total % 86400) / 3600)),
-          mins: pad(Math.floor((total % 3600) / 60)),
-          secs: pad(total % 60),
-        };
-        for (const [unit, value] of Object.entries(units)) {
-          countdown.querySelector(`[data-unit="${unit}"]`).textContent = value;
-        }
-        countdown.hidden = false;
-        label.textContent = "until the next game night";
-        date.textContent =
-          start.toLocaleDateString("en-GB", {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
-          }) + ", 7pm";
-      };
-
       document.addEventListener("DOMContentLoaded", () => {
-        updateCountdown();
-        setInterval(updateCountdown, 1000);
         document.getElementById("year").textContent = new Date().getFullYear();
 
         // Render Lucide icons
