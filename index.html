@@ -59,7 +59,7 @@
     <link rel="canonical" href="https://www.slbg.club/" />
 
     <link rel="icon" type="image/png" href="./fav.png?v=6" />
-    <link rel="stylesheet" href="styles.css?v=64.0" />
+    <link rel="stylesheet" href="styles.css?v=65.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -314,6 +314,7 @@
               />
             </button>
           </div>
+          <div class="gallery-dots" aria-hidden="true"></div>
         </div>
       </section>
 
@@ -606,7 +607,7 @@
       >
         <i data-lucide="chevron-left" class="icon"></i>
       </button>
-      <img class="lightbox-img" src="" alt="" />
+      <div class="lightbox-track" tabindex="-1"></div>
       <button
         type="button"
         class="lightbox-btn lightbox-next"
@@ -684,21 +685,65 @@
           }),
         );
 
-        // Gallery lightbox
-        const lightbox = document.querySelector(".lightbox");
-        const lightboxImg = lightbox.querySelector(".lightbox-img");
-        const photos = [...document.querySelectorAll(".gallery-item img")];
-        let current = 0;
-        const showPhoto = (index) => {
-          current = (index + photos.length) % photos.length;
-          lightboxImg.src = photos[current].src;
-          lightboxImg.alt = photos[current].alt;
+        // Gallery: a strip you swipe on phones, with a dot for each photo. Tapping
+        // a photo opens the viewer, which is another strip, one photo at a time
+        const gallery = document.querySelector(".gallery");
+        const photos = [...gallery.querySelectorAll("img")];
+        const dots = document.querySelector(".gallery-dots");
+        dots.append(...photos.map(() => document.createElement("span")));
+        const stripStep = () =>
+          photos[1].parentElement.offsetLeft - photos[0].parentElement.offsetLeft;
+        const markDot = () => {
+          const index = Math.round(gallery.scrollLeft / stripStep());
+          [...dots.children].forEach((dot, i) =>
+            dot.classList.toggle("is-current", i === index),
+          );
         };
+        gallery.addEventListener("scroll", markDot, { passive: true });
+        markDot();
+
+        const lightbox = document.querySelector(".lightbox");
+        const track = lightbox.querySelector(".lightbox-track");
+        const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+        track.append(
+          ...photos.map(({ src, alt }) => {
+            const slide = document.createElement("div");
+            slide.className = "lightbox-slide";
+            const photo = document.createElement("img");
+            Object.assign(photo, { className: "lightbox-img", loading: "lazy", alt, src });
+            slide.append(photo);
+            return slide;
+          }),
+        );
+        let current = 0;
+        const showPhoto = (index, jump = false) => {
+          const next = (index + photos.length) % photos.length;
+          // Going round from the last photo to the first jumps straight there
+          if (Math.abs(next - current) > 1 || reduceMotion.matches) jump = true;
+          current = next;
+          track.scrollTo({
+            left: next * track.clientWidth,
+            behavior: jump ? "instant" : "smooth",
+          });
+        };
+        // After a swipe settles, note which photo it stopped on
+        let settle;
+        track.addEventListener(
+          "scroll",
+          () => {
+            clearTimeout(settle);
+            settle = setTimeout(() => {
+              if (!lightbox.open) return;
+              current = Math.round(track.scrollLeft / track.clientWidth);
+            }, 120);
+          },
+          { passive: true },
+        );
         photos.forEach((photo, index) =>
           photo.parentElement.addEventListener("click", () => {
-            showPhoto(index);
             lightbox.showModal();
             document.documentElement.classList.add("lightbox-open");
+            showPhoto(index, true);
           }),
         );
         lightbox
@@ -712,15 +757,19 @@
           .addEventListener("click", () => lightbox.close());
         // Clicking the backdrop (anything that isn't the photo or a button) closes
         lightbox.addEventListener("click", (event) => {
-          if (event.target === lightbox) lightbox.close();
+          if (!event.target.closest("img, button")) lightbox.close();
         });
         lightbox.addEventListener("keydown", (event) => {
-          if (event.key === "ArrowLeft") showPhoto(current - 1);
-          if (event.key === "ArrowRight") showPhoto(current + 1);
+          const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+          if (!step) return;
+          event.preventDefault();
+          showPhoto(current + step);
         });
-        lightbox.addEventListener("close", () =>
-          document.documentElement.classList.remove("lightbox-open"),
-        );
+        lightbox.addEventListener("close", () => {
+          document.documentElement.classList.remove("lightbox-open");
+          // Leave the strip on the photo they were looking at
+          gallery.scrollTo({ left: current * stripStep(), behavior: "instant" });
+        });
       });
     </script>
 
@@ -733,7 +782,7 @@
         }
       }
     </script>
-    <script type="module" src="hero/index.js?v=10"></script>
+    <script type="module" src="hero/index.js?v=11"></script>
 
     <!-- Structured Data for Local Organization -->
     <script type="application/ld+json">

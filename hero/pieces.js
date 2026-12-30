@@ -1,5 +1,5 @@
 // Painted wooden game pieces on the table around the mascot. They drop in after
-// it lands, and jump when it does. The shapes are in pieces.glb.
+// it lands, and hop when it does. The shapes are in pieces.glb.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
@@ -16,7 +16,6 @@ const LAYOUT = [
 ];
 
 const FALL = 0.32; // seconds to drop onto the table
-const JUMP = 0.34; // seconds in the air when the mascot lands
 
 // The shapes, fetched once and shared with meeples.js
 let kit = null;
@@ -44,18 +43,17 @@ export async function loadPieces() {
     piece.position.set(x, 0, z);
     piece.rotation.y = THREE.MathUtils.degToRad(turn);
     group.add(piece);
-    return { piece, start: 0.12 + i * 0.08, lag: Math.hypot(x, z) * 0.03, lean: i % 2 ? 0.16 : -0.16 };
+    return { piece, start: 0.12 + i * 0.08, lean: i % 2 ? 0.16 : -0.16 };
   });
 
-  // t: seconds since the mascot landed. jolt: seconds since it last hopped down
-  function update(t, jolt) {
-    for (const { piece, start, lag, lean } of pieces) {
+  // t: seconds since the mascot landed. hop: how far up its own hop it is, 0 to 1
+  function update(t, hop) {
+    for (const { piece, start, lean } of pieces) {
       const fall = (t - start) / FALL;
       piece.visible = fall > 0;
       const settle = THREE.MathUtils.clamp((fall - 1) * 1.6, 0, 1);
-      const jump = Math.sin(THREE.MathUtils.clamp((jolt - lag) / JUMP, 0, 1) * Math.PI);
-      piece.position.y = 2.4 * Math.max(0, 1 - fall * fall) + 0.07 * Math.sin(settle * Math.PI) + 0.26 * jump;
-      piece.rotation.z = lean * jump;
+      piece.position.y = 2.4 * Math.max(0, 1 - fall * fall) + 0.07 * Math.sin(settle * Math.PI) + 0.4 * hop;
+      piece.rotation.z = lean * hop;
     }
   }
   return { group, update };

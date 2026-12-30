@@ -4,7 +4,7 @@
 const container = document.querySelector(".hero-3d");
 
 if (container) {
-  import("./mascot.js?v=9")
+  import("./mascot.js?v=10")
     .then((scene) => scene.start(container))
     .then(() => container.classList.add("is-ready"))
     .catch((error) => {
@@ -13,6 +13,6 @@ if (container) {
     });
 }
 
-import("./meeples.js?v=10")
+import("./meeples.js?v=11")
   .then((meeples) => meeples.start())
   .catch((error) => console.warn("The meeples will stay still:", error));

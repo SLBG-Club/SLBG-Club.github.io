@@ -563,6 +563,11 @@ button:focus-visible {
   opacity: 0.88;
 }
 
+/* Which photo the strip is on. Only phones have the strip */
+.gallery-dots {
+  display: none;
+}
+
 /* ===== Gallery lightbox ===== */
 .lightbox-open {
   overflow: hidden;
@@ -575,19 +580,40 @@ button:focus-visible {
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: 1rem;
+  padding: 0;
   border: none;
+  overflow: hidden;
   background: rgba(20, 20, 19, 0.92);
-}
-
-.lightbox[open] {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .lightbox::backdrop {
   background: transparent;
+}
+
+/* The photos side by side, one to a screen, so a swipe moves between them */
+.lightbox-track {
+  display: flex;
+  height: 100%;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  outline: none;
+}
+
+.lightbox-track::-webkit-scrollbar {
+  display: none;
+}
+
+.lightbox-slide {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 1rem;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
 }
 
 .lightbox-img {
@@ -600,6 +626,7 @@ button:focus-visible {
 
 .lightbox-btn {
   position: absolute;
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 2.75rem;
@@ -1015,7 +1042,26 @@ button:focus-visible {
     object-fit: cover;
   }
 
-  .lightbox {
+  .gallery-dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+
+  .gallery-dots span {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.28);
+    transition: background 0.16s var(--ease);
+  }
+
+  .gallery-dots .is-current {
+    background: #fff;
+  }
+
+  .lightbox-slide {
     padding: 0.5rem;
   }
 

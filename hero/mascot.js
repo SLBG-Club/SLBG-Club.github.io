@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createStage, frameCamera, reduceMotion } from "./common.js?v=9";
-import { loadPieces } from "./pieces.js?v=9";
+import { loadPieces } from "./pieces.js?v=10";
 
 const MODEL = new URL("./mascot.glb?v=1", import.meta.url).href;
 const rad = THREE.MathUtils.degToRad;
@@ -21,6 +21,7 @@ const LIDS = { LidUpper: [rad(-60), rad(30)], LidLower: [rad(72), rad(33)] };
 const BEND = [0, 0.17, 0.22, 0.23, 0.21, 0.17];
 
 const DROP = 0.55; // seconds to fall in
+const HOP = 0.5; // seconds in the air when clicked
 const CUTE = 2.4; // seconds the cute face lasts
 const WAVES_PER_SECOND = 1.4;
 
@@ -274,13 +275,14 @@ export async function start(container) {
       squash = 0.13 * Math.exp(-7 * s) * Math.cos(16 * s);
       y = Math.max(0, 0.3 * Math.sin(Math.min(s / 0.32, 1) * Math.PI)) * Math.exp(-2 * s);
     }
-    // Hop when clicked
+    // Hop when clicked, and the pieces hop with it
     const h = t - hopStart;
-    if (h > 0 && h < 0.5) {
-      y += 0.45 * Math.sin((h / 0.5) * Math.PI);
-      squash = -0.05 * Math.sin((h / 0.5) * Math.PI);
-    } else if (h >= 0.5 && h < 1.4) {
-      squash = 0.09 * Math.exp(-7 * (h - 0.5)) * Math.cos(16 * (h - 0.5));
+    const hop = h > 0 && h < HOP ? Math.sin((h / HOP) * Math.PI) : 0;
+    if (hop) {
+      y += 0.45 * hop;
+      squash = -0.05 * hop;
+    } else if (h >= HOP && h < 1.4) {
+      squash = 0.09 * Math.exp(-7 * (h - HOP)) * Math.cos(16 * (h - HOP));
     }
     body.position.y = y;
     body.scale.set(1 + squash * 0.5, 1 - squash, 1 + squash * 0.5);
@@ -308,7 +310,7 @@ export async function start(container) {
     if (b >= 1) nextBlink = t + 2.5 + Math.random() * 3;
     setBlink(Math.max(blink, cuteFace(cute)));
 
-    pieces?.update(t - DROP, t - hopStart - 0.5);
+    pieces?.update(t - DROP, hop);
     aimEyes();
   }
 

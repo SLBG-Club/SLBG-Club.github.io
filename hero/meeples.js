@@ -5,7 +5,7 @@
 // prefers reduced motion, the still images stay where they are.
 import * as THREE from "three";
 import { reduceMotion, roomLight } from "./common.js?v=9";
-import { loadKit, paintedPiece } from "./pieces.js?v=9";
+import { loadKit, paintedPiece } from "./pieces.js?v=10";
 
 // Sizes are in model units, where a meeple is 0.9 tall
 const MIDDLE = 0.45;
