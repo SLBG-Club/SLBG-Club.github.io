@@ -134,8 +134,9 @@ export async function start() {
   sun.intensity = 1.7;
   sun.position.set(-4, 7, 9);
   const camera = new THREE.OrthographicCamera(-VIEW / 2, VIEW / 2, VIEW / 2, -VIEW / 2, 0.1, 20);
-  camera.position.set(0, MIDDLE + 0.7, 6);
-  camera.lookAt(0, MIDDLE, 0);
+  // Level with the meeple: seen from above, a turned one has its feet at two
+  // different heights and looks as if it is sliding off the picture
+  camera.position.set(0, MIDDLE, 6);
 
   const meeples = stills.map((still) => createMeeple(still, kit));
 

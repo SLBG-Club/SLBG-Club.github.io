@@ -13,6 +13,6 @@ if (container) {
     });
 }
 
-import("./meeples.js?v=9")
+import("./meeples.js?v=10")
   .then((meeples) => meeples.start())
   .catch((error) => console.warn("The meeples will stay still:", error));
